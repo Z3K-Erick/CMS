@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220" width="100%" height="100%" fill="none">
+  <rect width="320" height="220" rx="12" fill="#131c31"/>
+  <rect x="1" y="1" width="318" height="218" rx="11" stroke="#26334d"/>
+  <text x="24" y="38" fill="#818cf8" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" letter-spacing="0.08em">UI / SISTEMA VISUAL</text>
+  <text x="24" y="76" fill="#f8fafc" font-family="Inter, system-ui, sans-serif" font-size="24" font-weight="800">Art. Diseñar</text>
+  <text x="24" y="106" fill="#f8fafc" font-family="Inter, system-ui, sans-serif" font-size="24" font-weight="800">para construir.</text>
+  <rect x="24" y="128" width="36" height="36" rx="8" fill="#6366f1"/>
+  <rect x="70" y="128" width="36" height="36" rx="8" fill="#38bdf8"/>
+  <rect x="116" y="128" width="36" height="36" rx="8" fill="#10b981"/>
+  <rect x="162" y="128" width="36" height="36" rx="8" fill="#c084fc"/>
+  <text x="24" y="192" fill="#64748b" font-family="JetBrains Mono, Consolas, monospace" font-size="11">Paleta + componentes</text>
+</svg>
