@@ -54,7 +54,7 @@ ALLOWED_STATUS_TRANSITIONS: Dict[DocumentStatus, set[DocumentStatus]] = {
     DocumentStatus.BORRADOR: {DocumentStatus.EN_REVISION},
     DocumentStatus.EN_REVISION: {DocumentStatus.BORRADOR, DocumentStatus.PUBLICADO},
     DocumentStatus.PUBLICADO: {DocumentStatus.ARCHIVADO},
-    DocumentStatus.ARCHIVADO: {DocumentStatus.BORRADOR},
+    DocumentStatus.ARCHIVADO: set(),
 }
 
 
@@ -91,9 +91,25 @@ class TemplateCreate(BaseModel):
         description="Slug URL único. Si se omite, se genera automáticamente desde el nombre.",
     )
     description: str = Field(default="", max_length=500, description="Propósito editorial de la plantilla.")
+    target_type: Literal["DEV_BLOG", "LANDING_CV"] = Field(
+        default="DEV_BLOG",
+        description="Tipo de documento objetivo de la plantilla (inmutable tras creación).",
+    )
+    is_default: bool = Field(
+        default=False,
+        description="Indica si esta plantilla es la plantilla por defecto activa del sistema.",
+    )
+    allow_published_edit: bool = Field(
+        default=False,
+        description="Política de mutabilidad post-publicación (inmutable tras creación).",
+    )
     metadata_contract: Dict[str, MetadataFieldSpec] = Field(
         default_factory=dict,
         description="Contrato de metadatos tipados que deberán cumplir los documentos.",
+    )
+    layout_structure: Dict[str, Any] = Field(
+        default_factory=lambda: {"regions": ["header", "main_canvas", "footer"]},
+        description="Estructura de regiones/diseño de la plantilla.",
     )
     canvas_blocks: List[CanvasBlock] = Field(
         default_factory=list,
@@ -108,6 +124,15 @@ class TemplateCreate(BaseModel):
         if not clean:
             raise ValueError("El nombre de la plantilla no puede estar vacío.")
         return clean
+
+    @field_validator("metadata_contract")
+    @classmethod
+    def validate_metadata_contract_non_empty(
+        cls, v: Dict[str, MetadataFieldSpec]
+    ) -> Dict[str, MetadataFieldSpec]:
+        if not v:
+            raise ValueError("metadata_contract debe contener al menos una regla de campo.")
+        return v
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -133,7 +158,13 @@ class TemplateUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=3, max_length=160)
     slug: Optional[str] = Field(default=None, min_length=3, max_length=160)
     description: Optional[str] = Field(default=None, max_length=500)
+    target_type: Optional[str] = Field(default=None, description="Inmutable: enviar un valor distinto produce 409.")
+    is_default: Optional[bool] = None
+    allow_published_edit: Optional[bool] = Field(
+        default=None, description="Inmutable: enviar un valor distinto produce 409."
+    )
     metadata_contract: Optional[Dict[str, MetadataFieldSpec]] = None
+    layout_structure: Optional[Dict[str, Any]] = None
     canvas_blocks: Optional[List[CanvasBlock]] = None
     is_active: Optional[bool] = None
 
@@ -143,8 +174,12 @@ class TemplateOut(BaseModel):
     name: str
     slug: str
     description: str
+    target_type: str = "DEV_BLOG"
+    is_default: bool = False
+    allow_published_edit: bool = False
     version: int
     metadata_contract: Dict[str, MetadataFieldSpec]
+    layout_structure: Dict[str, Any] = Field(default_factory=dict)
     canvas_blocks: List[CanvasBlock]
     is_active: bool
     created_at: str
@@ -153,12 +188,20 @@ class TemplateOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class TemplateDeleteOut(BaseModel):
+    deleted_template_id: str = Field(..., description="UUIDv7 de la plantilla eliminada.")
+    reassigned_drafts_count: int = Field(..., ge=0, description="Documentos en BORRADOR/EN_REVISION reasignados.")
+    active_fallback_template_id: str = Field(..., description="UUIDv7 de la plantilla receptora activa.")
+
+
 class FrozenTemplateSnapshot(BaseModel):
     template_id: str = Field(..., description="UUIDv7 de la plantilla original.")
     name: str
     slug: str
     version: int
+    allow_published_edit: bool = False
     metadata_contract: Dict[str, MetadataFieldSpec]
+    layout_structure: Dict[str, Any] = Field(default_factory=dict)
     canvas_blocks: List[CanvasBlock]
     frozen_at: str = Field(..., description="Momento UTC en que se congeló la plantilla.")
 
@@ -171,6 +214,10 @@ class DocumentCreate(BaseModel):
         min_length=3,
         max_length=200,
         description="Slug único del documento (generado automáticamente si se omite).",
+    )
+    content_type: Literal["DEV_BLOG", "LANDING_CV"] = Field(
+        default="DEV_BLOG",
+        description="Tipo de contenido del documento; debe coincidir con target_type de la plantilla.",
     )
     author: str = Field(default="Erick", min_length=2, max_length=120, description="Autor editorial.")
     metadata_values: Dict[str, Any] = Field(
@@ -244,6 +291,7 @@ class DocumentOut(BaseModel):
     template_id: str
     title: str
     slug: str
+    content_type: str = "DEV_BLOG"
     status: DocumentStatus
     metadata_values: Dict[str, Any]
     canvas_blocks: List[CanvasBlock]
@@ -253,6 +301,7 @@ class DocumentOut(BaseModel):
     published_at: Optional[str] = None
     created_at: str
     updated_at: str
+    recompilation_triggered: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -328,6 +377,7 @@ class DocumentPublishRequest(BaseModel):
 
 class MetricSnapshot(BaseModel):
     document_id: str = Field(..., description="UUIDv7 del documento.")
+    metric_reference_id: str = Field(..., description="Identificador único de referencia de la métrica.")
     views_total: int = Field(..., ge=0, description="Total de vistas acumuladas.")
     unique_visitors: int = Field(..., ge=0, description="Total de visitantes únicos.")
     avg_dwell_time_sec: float = Field(..., ge=0.0, description="Tiempo promedio de permanencia en segundos.")

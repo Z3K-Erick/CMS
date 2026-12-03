@@ -14,7 +14,13 @@ from sqlalchemy.orm import Session
 
 from api.database import get_db
 from api.models import Document, Template
-from api.schemas import TemplateCreate, TemplateOut, TemplateUpdate
+from api.schemas import (
+    DocumentStatus,
+    TemplateCreate,
+    TemplateDeleteOut,
+    TemplateOut,
+    TemplateUpdate,
+)
 from api.utils import (
     SERVICE_HEADER_VALUE,
     check_idempotency,
@@ -36,6 +42,7 @@ router = APIRouter(prefix="/api/v1/templates", tags=["CMS Core · Templates"])
 )
 def list_templates(
     response: Response,
+    target_type: Optional[str] = Query(default=None, description="Filtrar por target_type (DEV_BLOG, LANDING_CV)."),
     active_only: bool = Query(default=False, description="Si es true, retorna solo plantillas activas."),
     q: Optional[str] = Query(default=None, description="Búsqueda parcial por nombre, slug o descripción."),
     if_none_match: Optional[str] = Header(default=None),
@@ -44,6 +51,8 @@ def list_templates(
     stmt = select(Template).order_by(Template.created_at.desc())
     if active_only:
         stmt = stmt.where(Template.is_active.is_(True))
+    if target_type and target_type.strip():
+        stmt = stmt.where(Template.target_type == target_type.strip())
     rows = list(db.scalars(stmt).all())
 
     if q and q.strip():
@@ -86,21 +95,34 @@ def create_template(
         return cached
 
     slug = slugify(body.slug or body.name)
-    exists = db.scalar(select(Template).where(Template.slug == slug))
+    clean_name = body.name.strip()
+    exists = db.scalar(
+        select(Template).where((Template.slug == slug) | (Template.name == clean_name))
+    )
     if exists:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Ya existe una plantilla con el slug '{slug}'.",
+            detail=f"Ya existe una plantilla con el nombre '{clean_name}' o slug '{slug}'.",
         )
+
+    has_default = db.scalar(select(func.count()).select_from(Template).where(Template.is_default.is_(True))) or 0
+    will_be_default = body.is_default or has_default == 0
+    if will_be_default:
+        for other in db.scalars(select(Template).where(Template.is_default.is_(True))).all():
+            other.is_default = False
 
     ts = now_iso()
     tpl = Template(
         id=generate_uuid7(),
-        name=body.name.strip(),
+        name=clean_name,
         slug=slug,
         description=body.description.strip(),
+        target_type=body.target_type,
+        is_default=will_be_default,
+        allow_published_edit=body.allow_published_edit,
         version=1,
         metadata_contract={k: v.model_dump() for k, v in body.metadata_contract.items()},
+        layout_structure=body.layout_structure or {},
         canvas_blocks=[b.model_dump() for b in body.canvas_blocks],
         is_active=body.is_active,
         created_at=ts,
@@ -157,7 +179,8 @@ def get_template(
     responses={
         200: {"description": "Plantilla actualizada."},
         404: {"description": "Plantilla no encontrada."},
-        409: {"description": "Conflicto de slug duplicado."},
+        409: {"description": "Conflicto de slug duplicado o intento de mutar atributo inmutable."},
+        422: {"description": "No se puede desactivar is_default en la única plantilla por defecto."},
     },
 )
 def update_template(
@@ -172,6 +195,28 @@ def update_template(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"La plantilla '{template_id}' no existe.",
         )
+
+    if body.target_type is not None and body.target_type != tpl.target_type:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="El atributo 'target_type' es inmutable tras la creación de la plantilla.",
+        )
+    if body.allow_published_edit is not None and body.allow_published_edit != tpl.allow_published_edit:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="El atributo 'allow_published_edit' es inmutable tras la creación de la plantilla.",
+        )
+    if body.is_default is False and tpl.is_default:
+        other_default = db.scalar(
+            select(func.count())
+            .select_from(Template)
+            .where(Template.is_default.is_(True), Template.id != template_id)
+        ) or 0
+        if other_default == 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="No se puede establecer is_default=false en la única plantilla por defecto activa.",
+            )
 
     if body.slug is not None:
         new_slug = slugify(body.slug)
@@ -191,10 +236,18 @@ def update_template(
         tpl.description = body.description.strip()
     if body.metadata_contract is not None:
         tpl.metadata_contract = {k: v.model_dump() for k, v in body.metadata_contract.items()}
+    if body.layout_structure is not None:
+        tpl.layout_structure = body.layout_structure
     if body.canvas_blocks is not None:
         tpl.canvas_blocks = [b.model_dump() for b in body.canvas_blocks]
     if body.is_active is not None:
         tpl.is_active = body.is_active
+    if body.is_default is True and not tpl.is_default:
+        for other in db.scalars(
+            select(Template).where(Template.is_default.is_(True), Template.id != template_id)
+        ).all():
+            other.is_default = False
+        tpl.is_default = True
 
     tpl.version += 1
     tpl.updated_at = now_iso()
@@ -209,16 +262,23 @@ def update_template(
 
 @router.delete(
     "/{template_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Eliminar una plantilla sin documentos asociados",
+    response_model=TemplateDeleteOut,
+    status_code=status.HTTP_200_OK,
+    summary="Eliminar plantilla con reasignación híbrida (invariante: nunca la última ni sin is_default)",
     responses={
-        204: {"description": "Plantilla eliminada correctamente."},
+        200: {"description": "Plantilla eliminada y documentos en borrador/revisión reasignados."},
         404: {"description": "Plantilla no encontrada."},
-        409: {"description": "No se puede eliminar porque existen documentos vinculados."},
+        409: {"description": "No se puede eliminar la última plantilla existente en el sistema."},
+        422: {"description": "El fallback_template_id especificado no existe o es inválido."},
     },
 )
 def delete_template(
     template_id: str,
+    response: Response,
+    fallback_template_id: Optional[str] = Query(
+        default=None,
+        description="UUIDv7 opcional de la plantilla receptora para documentos en BORRADOR/EN_REVISION.",
+    ),
     db: Session = Depends(get_db),
 ):
     tpl = db.get(Template, template_id)
@@ -228,18 +288,66 @@ def delete_template(
             detail=f"La plantilla '{template_id}' no existe.",
         )
 
-    linked_docs = db.scalar(
-        select(func.count()).select_from(Document).where(Document.template_id == template_id)
-    ) or 0
-    if linked_docs > 0:
+    total_templates = db.scalar(select(func.count()).select_from(Template)) or 0
+    if total_templates <= 1:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"No es posible eliminar la plantilla '{template_id}' porque tiene "
-                f"{linked_docs} documento(s) asociado(s)."
-            ),
+            detail="Invariante de existencia mínima: no se puede eliminar la última plantilla del sistema.",
         )
 
+    fallback_tpl: Optional[Template] = None
+    if fallback_template_id is not None:
+        if fallback_template_id == template_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="fallback_template_id no puede ser igual a la plantilla que se está eliminando.",
+            )
+        fallback_tpl = db.get(Template, fallback_template_id)
+        if not fallback_tpl:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"La plantilla fallback '{fallback_template_id}' no existe.",
+            )
+    else:
+        if tpl.is_default:
+            fallback_tpl = db.scalar(
+                select(Template)
+                .where(Template.id != template_id)
+                .order_by(Template.created_at.desc())
+            )
+        else:
+            fallback_tpl = db.scalar(
+                select(Template)
+                .where(Template.id != template_id, Template.is_default.is_(True))
+            ) or db.scalar(
+                select(Template)
+                .where(Template.id != template_id)
+                .order_by(Template.created_at.desc())
+            )
+
+    assert fallback_tpl is not None
+
+    if tpl.is_default:
+        tpl.is_default = False
+        fallback_tpl.is_default = True
+
+    linked_docs = list(db.scalars(select(Document).where(Document.template_id == template_id)).all())
+    reassigned_drafts_count = 0
+    ts = now_iso()
+    for doc in linked_docs:
+        doc.template_id = fallback_tpl.id
+        if doc.status in (DocumentStatus.BORRADOR.value, DocumentStatus.EN_REVISION.value):
+            reassigned_drafts_count += 1
+            doc.updated_at = ts
+
+    db.flush()
+    db.expire(tpl, ["documents"])
     db.delete(tpl)
     db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    response.headers["X-CMS-Service"] = SERVICE_HEADER_VALUE
+    return TemplateDeleteOut(
+        deleted_template_id=template_id,
+        reassigned_drafts_count=reassigned_drafts_count,
+        active_fallback_template_id=fallback_tpl.id,
+    )

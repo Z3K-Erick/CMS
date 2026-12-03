@@ -1,0 +1,5060 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "{EG} DevBlog — cms-core-api (FastAPI REST Nivel 2)",
+    "description": "API REST de producción alineada al contrato **cms-core-api** (Nivel 2 RMM) con persistencia en PostgreSQL + SQLAlchemy + Alembic, identificadores `UUIDv7`, `metadata_contract`, `canvas_blocks`, `frozen_template`, cabecera `Idempotency-Key` y compatibilidad completa con el panel estático de {EG} DevBlog.",
+    "version": "2.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Salud y Operación"
+        ],
+        "summary": "Verificar salud del servicio y conexión a BD",
+        "description": "Endpoint de sondeo (liveness/readiness) utilizado por plataformas PaaS\n(Render, Railway, Docker HEALTHCHECK) para despliegues sin tiempo de inactividad.",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Servicio saludable y base de datos conectada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servicio degradado: sin conexión a base de datos."
+          }
+        }
+      }
+    },
+    "/api/v1/templates": {
+      "get": {
+        "tags": [
+          "CMS Core · Templates"
+        ],
+        "summary": "Listar plantillas editoriales",
+        "operationId": "list_templates_api_v1_templates_get",
+        "parameters": [
+          {
+            "name": "target_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtrar por target_type (DEV_BLOG, LANDING_CV).",
+              "title": "Target Type"
+            },
+            "description": "Filtrar por target_type (DEV_BLOG, LANDING_CV)."
+          },
+          {
+            "name": "active_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Si es true, retorna solo plantillas activas.",
+              "default": false,
+              "title": "Active Only"
+            },
+            "description": "Si es true, retorna solo plantillas activas."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Búsqueda parcial por nombre, slug o descripción.",
+              "title": "Q"
+            },
+            "description": "Búsqueda parcial por nombre, slug o descripción."
+          },
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listado de plantillas registradas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateOut"
+                  },
+                  "title": "Response List Templates Api V1 Templates Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "CMS Core · Templates"
+        ],
+        "summary": "Crear una plantilla editorial",
+        "operationId": "create_template_api_v1_templates_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Plantilla creada con identificador UUIDv7.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya existe una plantilla con el mismo slug o conflicto de idempotencia."
+          },
+          "422": {
+            "description": "Error de validación en el contrato o los bloques."
+          }
+        }
+      }
+    },
+    "/api/v1/templates/{template_id}": {
+      "get": {
+        "tags": [
+          "CMS Core · Templates"
+        ],
+        "summary": "Obtener plantilla por UUIDv7",
+        "operationId": "get_template_api_v1_templates__template_id__get",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalle de la plantilla.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Plantilla no encontrada."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "CMS Core · Templates"
+        ],
+        "summary": "Actualizar una plantilla editorial (incrementa versión)",
+        "operationId": "update_template_api_v1_templates__template_id__put",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plantilla actualizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Plantilla no encontrada."
+          },
+          "409": {
+            "description": "Conflicto de slug duplicado o intento de mutar atributo inmutable."
+          },
+          "422": {
+            "description": "No se puede desactivar is_default en la única plantilla por defecto."
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "CMS Core · Templates"
+        ],
+        "summary": "Eliminar plantilla con reasignación híbrida (invariante: nunca la última ni sin is_default)",
+        "operationId": "delete_template_api_v1_templates__template_id__delete",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "fallback_template_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "UUIDv7 opcional de la plantilla receptora para documentos en BORRADOR/EN_REVISION.",
+              "title": "Fallback Template Id"
+            },
+            "description": "UUIDv7 opcional de la plantilla receptora para documentos en BORRADOR/EN_REVISION."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plantilla eliminada y documentos en borrador/revisión reasignados.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDeleteOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Plantilla no encontrada."
+          },
+          "409": {
+            "description": "No se puede eliminar la última plantilla existente en el sistema."
+          },
+          "422": {
+            "description": "El fallback_template_id especificado no existe o es inválido."
+          }
+        }
+      }
+    },
+    "/api/v1/documents": {
+      "get": {
+        "tags": [
+          "CMS Core · Documents"
+        ],
+        "summary": "Listar documentos editoriales",
+        "operationId": "list_documents_api_v1_documents_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtrar por estado editorial (BORRADOR, EN_REVISION, PUBLICADO, ARCHIVADO).",
+              "title": "Status"
+            },
+            "description": "Filtrar por estado editorial (BORRADOR, EN_REVISION, PUBLICADO, ARCHIVADO)."
+          },
+          {
+            "name": "template_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtrar por UUIDv7 de plantilla.",
+              "title": "Template Id"
+            },
+            "description": "Filtrar por UUIDv7 de plantilla."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Texto a buscar en título, slug o autor.",
+              "title": "Q"
+            },
+            "description": "Texto a buscar en título, slug o autor."
+          },
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listado de documentos filtrados.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentOut"
+                  },
+                  "title": "Response List Documents Api V1 Documents Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "CMS Core · Documents"
+        ],
+        "summary": "Crear documento en estado BORRADOR congelando su plantilla",
+        "operationId": "create_document_api_v1_documents_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Documento creado con UUIDv7 y frozen_template.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La plantilla indicada no existe."
+          },
+          "409": {
+            "description": "Slug duplicado, plantilla inactiva o conflicto de idempotencia."
+          },
+          "422": {
+            "description": "Incumplimiento del metadata_contract o esquema inválido."
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}": {
+      "get": {
+        "tags": [
+          "CMS Core · Documents"
+        ],
+        "summary": "Obtener documento por UUIDv7",
+        "operationId": "get_document_api_v1_documents__document_id__get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Documento encontrado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento no encontrado."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "CMS Core · Documents"
+        ],
+        "summary": "Actualizar contenido y metadatos de un documento editable",
+        "operationId": "update_document_api_v1_documents__document_id__put",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Documento actualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento no encontrado."
+          },
+          "409": {
+            "description": "Documento inmutable en estado PUBLICADO/ARCHIVADO o slug duplicado."
+          },
+          "422": {
+            "description": "Metadatos incompatibles con frozen_template.metadata_contract."
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "CMS Core · Documents"
+        ],
+        "summary": "Eliminar documento (no permite borrar documentos PUBLICADO)",
+        "operationId": "delete_document_api_v1_documents__document_id__delete",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Documento eliminado."
+          },
+          "404": {
+            "description": "Documento no encontrado."
+          },
+          "409": {
+            "description": "Un documento PUBLICADO debe archivarse antes de eliminarse."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}/transition": {
+      "post": {
+        "tags": [
+          "CMS Core · Documents"
+        ],
+        "summary": "Transicionar estado editorial (BORRADOR -> EN_REVISION -> PUBLICADO -> ARCHIVADO)",
+        "operationId": "transition_document_status_api_v1_documents__document_id__transition_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentTransitionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Transición aplicada correctamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento no encontrado."
+          },
+          "409": {
+            "description": "Transición de estado no permitida."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}/publish-async": {
+      "post": {
+        "tags": [
+          "CMS Core · Documents"
+        ],
+        "summary": "Encolar publicación asíncrona del documento (HTTP 202 Accepted)",
+        "operationId": "publish_document_async_api_v1_documents__document_id__publish_async_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Publicación aceptada para procesamiento asíncrono.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentAsyncAccepted"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento no encontrado."
+          },
+          "409": {
+            "description": "El documento debe estar en estado EN_REVISION para publicarse."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}/submit-review": {
+      "post": {
+        "tags": [
+          "CMS Core · Documents"
+        ],
+        "summary": "Enviar documento en BORRADOR a revisión editorial (EN_REVISION)",
+        "operationId": "submit_document_review_api_v1_documents__document_id__submit_review_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SubmitReviewRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": " Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Documento enviado a revisión editorial.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento no encontrado."
+          },
+          "409": {
+            "description": "El documento no se encuentra en estado BORRADOR."
+          },
+          "422": {
+            "description": "El documento no tiene bloques en canvas_blocks."
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}/review-report": {
+      "post": {
+        "tags": [
+          "CMS Core · Documents"
+        ],
+        "summary": "Registrar callback de auditoría editorial (report_id, findings[], audited_at)",
+        "operationId": "submit_review_report_api_v1_documents__document_id__review_report_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewReportIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reporte de auditoría registrado correctamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewReportOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento no encontrado."
+          },
+          "409": {
+            "description": "El documento no se encuentra en estado EN_REVISION."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}/publish": {
+      "post": {
+        "tags": [
+          "CMS Core · Documents"
+        ],
+        "summary": "Publicar documento validando metadata_contract y congelando frozen_template",
+        "operationId": "publish_document_api_v1_documents__document_id__publish_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DocumentPublishRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Documento publicado correctamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento no encontrado."
+          },
+          "409": {
+            "description": "Estado inválido o advertencias de auditoría sin override."
+          },
+          "422": {
+            "description": "Incumplimiento del metadata_contract de la plantilla."
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}/archive": {
+      "post": {
+        "tags": [
+          "CMS Core · Documents"
+        ],
+        "summary": "Archivar documento PUBLICADO en estado inmutable ARCHIVADO",
+        "operationId": "archive_document_api_v1_documents__document_id__archive_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Documento archivado correctamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento no encontrado."
+          },
+          "409": {
+            "description": "Solo se pueden archivar documentos en estado PUBLICADO."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}/metrics": {
+      "get": {
+        "tags": [
+          "CMS Core · Documents"
+        ],
+        "summary": "Obtener snapshot de métricas editoriales de un documento PUBLICADO o ARCHIVADO",
+        "operationId": "get_document_metrics_api_v1_documents__document_id__metrics_get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Fecha inicial opcional (ISO-8601).",
+              "title": "Date From"
+            },
+            "description": "Fecha inicial opcional (ISO-8601)."
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Fecha final opcional (ISO-8601).",
+              "title": "Date To"
+            },
+            "description": "Fecha final opcional (ISO-8601)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Snapshot de métricas del documento.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricSnapshot"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento no encontrado."
+          },
+          "409": {
+            "description": "No existen métricas para documentos en BORRADOR o EN_REVISION."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/saludo": {
+      "get": {
+        "tags": [
+          "Estado del Servicio"
+        ],
+        "summary": "Saludar Servicio",
+        "description": "Comprueba que el servidor ASGI y la API del Blog están activos.",
+        "operationId": "saludar_servicio_saludo_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/verificar-cliente": {
+      "get": {
+        "tags": [
+          "Estado del Servicio"
+        ],
+        "summary": "Verificar Cliente",
+        "description": "Inspecciona y normaliza las cabeceras HTTP enviadas por el cliente o CMS.",
+        "operationId": "verificar_cliente_verificar_cliente_get",
+        "parameters": [
+          {
+            "name": "x-cms-cliente",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "Consola-Web-DevBlog",
+              "title": "X-Cms-Cliente"
+            }
+          },
+          {
+            "name": "user-agent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "Desconocido",
+              "title": "User-Agent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/publicaciones": {
+      "get": {
+        "tags": [
+          "Proyectos y Publicaciones"
+        ],
+        "summary": "Listar Proyectos",
+        "operationId": "listar_proyectos_publicaciones_get",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtrar por estado: publicado o borrador",
+              "title": "Estado"
+            },
+            "description": "Filtrar por estado: publicado o borrador"
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtrar por categoría: Proyecto, Nota, Guía",
+              "title": "Kind"
+            },
+            "description": "Filtrar por categoría: Proyecto, Nota, Guía"
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtrar por etiqueta tecnológica",
+              "title": "Tag"
+            },
+            "description": "Filtrar por etiqueta tecnológica"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Texto a buscar en título o contenido",
+              "title": "Q"
+            },
+            "description": "Texto a buscar en título o contenido"
+          },
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicacionOut"
+                  },
+                  "title": "Response Listar Proyectos Publicaciones Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Proyectos y Publicaciones"
+        ],
+        "summary": "Crear Proyecto",
+        "operationId": "crear_proyecto_publicaciones_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicacionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicacionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/proyectos": {
+      "get": {
+        "tags": [
+          "Proyectos y Publicaciones"
+        ],
+        "summary": "Listar Proyectos",
+        "operationId": "listar_proyectos_proyectos_get",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtrar por estado: publicado o borrador",
+              "title": "Estado"
+            },
+            "description": "Filtrar por estado: publicado o borrador"
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtrar por categoría: Proyecto, Nota, Guía",
+              "title": "Kind"
+            },
+            "description": "Filtrar por categoría: Proyecto, Nota, Guía"
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtrar por etiqueta tecnológica",
+              "title": "Tag"
+            },
+            "description": "Filtrar por etiqueta tecnológica"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Texto a buscar en título o contenido",
+              "title": "Q"
+            },
+            "description": "Texto a buscar en título o contenido"
+          },
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicacionOut"
+                  },
+                  "title": "Response Listar Proyectos Proyectos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Proyectos y Publicaciones"
+        ],
+        "summary": "Crear Proyecto",
+        "operationId": "crear_proyecto_proyectos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicacionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicacionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/proyectos/buscar": {
+      "get": {
+        "tags": [
+          "Proyectos y Publicaciones"
+        ],
+        "summary": "Buscar Proyectos",
+        "operationId": "buscar_proyectos_proyectos_buscar_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Palabra clave a buscar en título, extracto o etiquetas",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Palabra clave a buscar en título, extracto o etiquetas"
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tipo de publicación: Proyecto, Nota o Guía",
+              "title": "Kind"
+            },
+            "description": "Tipo de publicación: Proyecto, Nota o Guía"
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Estado: publicado o borrador",
+              "title": "Estado"
+            },
+            "description": "Estado: publicado o borrador"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicacionOut"
+                  },
+                  "title": "Response Buscar Proyectos Proyectos Buscar Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/publicaciones/{id_}": {
+      "get": {
+        "tags": [
+          "Proyectos y Publicaciones"
+        ],
+        "summary": "Obtener Proyecto Individual",
+        "operationId": "obtener_proyecto_individual_publicaciones__id___get",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          },
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicacionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Proyectos y Publicaciones"
+        ],
+        "summary": "Actualizar Proyecto",
+        "operationId": "actualizar_proyecto_publicaciones__id___put",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicacionPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicacionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Proyectos y Publicaciones"
+        ],
+        "summary": "Eliminar Proyecto",
+        "operationId": "eliminar_proyecto_publicaciones__id___delete",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/proyectos/{id_}": {
+      "get": {
+        "tags": [
+          "Proyectos y Publicaciones"
+        ],
+        "summary": "Obtener Proyecto Individual",
+        "operationId": "obtener_proyecto_individual_proyectos__id___get",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          },
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicacionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Proyectos y Publicaciones"
+        ],
+        "summary": "Actualizar Proyecto",
+        "operationId": "actualizar_proyecto_proyectos__id___put",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicacionPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicacionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Proyectos y Publicaciones"
+        ],
+        "summary": "Eliminar Proyecto",
+        "operationId": "eliminar_proyecto_proyectos__id___delete",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/proyectos/registro-simple": {
+      "post": {
+        "tags": [
+          "Proyectos y Publicaciones"
+        ],
+        "summary": "Registrar Proyecto Simple",
+        "operationId": "registrar_proyecto_simple_proyectos_registro_simple_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_registrar_proyecto_simple_proyectos_registro_simple_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/publicaciones/{id_}/view": {
+      "post": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Registrar Vista Post",
+        "operationId": "registrar_vista_post_publicaciones__id___view_post",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/publicaciones/{id_}/view": {
+      "post": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Registrar Vista Post",
+        "operationId": "registrar_vista_post_api_publicaciones__id___view_post",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/proyectos/{id_}/view": {
+      "post": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Registrar Vista Post",
+        "operationId": "registrar_vista_post_proyectos__id___view_post",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proyectos/{id_}/view": {
+      "post": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Registrar Vista Post",
+        "operationId": "registrar_vista_post_api_proyectos__id___view_post",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/posts/{id_}/view": {
+      "post": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Registrar Vista Post",
+        "operationId": "registrar_vista_post_posts__id___view_post",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/posts/{id_}/view": {
+      "post": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Registrar Vista Post",
+        "operationId": "registrar_vista_post_api_posts__id___view_post",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/publicaciones/{id_}/like": {
+      "post": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Registrar Like Post",
+        "operationId": "registrar_like_post_publicaciones__id___like_post",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "name": "liked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Liked"
+            }
+          },
+          {
+            "name": "toggle",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Toggle"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LikeRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/publicaciones/{id_}/like": {
+      "post": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Registrar Like Post",
+        "operationId": "registrar_like_post_api_publicaciones__id___like_post",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "name": "liked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Liked"
+            }
+          },
+          {
+            "name": "toggle",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Toggle"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LikeRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/proyectos/{id_}/like": {
+      "post": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Registrar Like Post",
+        "operationId": "registrar_like_post_proyectos__id___like_post",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "name": "liked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Liked"
+            }
+          },
+          {
+            "name": "toggle",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Toggle"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LikeRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proyectos/{id_}/like": {
+      "post": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Registrar Like Post",
+        "operationId": "registrar_like_post_api_proyectos__id___like_post",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "name": "liked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Liked"
+            }
+          },
+          {
+            "name": "toggle",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Toggle"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LikeRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/posts/{id_}/like": {
+      "post": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Registrar Like Post",
+        "operationId": "registrar_like_post_posts__id___like_post",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "name": "liked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Liked"
+            }
+          },
+          {
+            "name": "toggle",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Toggle"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LikeRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/posts/{id_}/like": {
+      "post": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Registrar Like Post",
+        "operationId": "registrar_like_post_api_posts__id___like_post",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "name": "liked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Liked"
+            }
+          },
+          {
+            "name": "toggle",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Toggle"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LikeRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analytics/summary": {
+      "get": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Obtener Resumen Analytics",
+        "operationId": "obtener_resumen_analytics_analytics_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analytics/summary": {
+      "get": {
+        "tags": [
+          "Telemetría y Métricas"
+        ],
+        "summary": "Obtener Resumen Analytics",
+        "operationId": "obtener_resumen_analytics_api_analytics_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ideas": {
+      "get": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "Listar Ideas",
+        "operationId": "listar_ideas_ideas_get",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IdeaOut"
+                  },
+                  "title": "Response Listar Ideas Ideas Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "Crear Idea",
+        "operationId": "crear_idea_ideas_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdeaIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdeaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ideas/{id_}": {
+      "get": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "Obtener Idea",
+        "operationId": "obtener_idea_ideas__id___get",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdeaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "Reemplazar Idea",
+        "operationId": "reemplazar_idea_ideas__id___put",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdeaIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdeaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "Eliminar Idea",
+        "operationId": "eliminar_idea_ideas__id___delete",
+        "parameters": [
+          {
+            "name": "id_",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id "
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/perfil": {
+      "get": {
+        "tags": [
+          "Perfil y Configuración"
+        ],
+        "summary": "Obtener Configuracion",
+        "operationId": "obtener_configuracion_perfil_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguracionSitioOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Perfil y Configuración"
+        ],
+        "summary": "Actualizar Configuracion",
+        "operationId": "actualizar_configuracion_perfil_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfiguracionSitioIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguracionSitioOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/configuracion": {
+      "get": {
+        "tags": [
+          "Perfil y Configuración"
+        ],
+        "summary": "Obtener Configuracion",
+        "operationId": "obtener_configuracion_configuracion_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguracionSitioOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Perfil y Configuración"
+        ],
+        "summary": "Actualizar Configuracion",
+        "operationId": "actualizar_configuracion_configuracion_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfiguracionSitioIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguracionSitioOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exportar": {
+      "get": {
+        "tags": [
+          "Exportación Pública"
+        ],
+        "summary": "Exportar Contenido Publicado",
+        "operationId": "exportar_contenido_publicado_exportar_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Body_registrar_proyecto_simple_proyectos_registro_simple_post": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "default": "Proyecto"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "borrador"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "content"
+        ],
+        "title": "Body_registrar_proyecto_simple_proyectos_registro_simple_post"
+      },
+      "CanvasBlock": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id",
+            "description": "Identificador único del bloque."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "heading",
+              "paragraph",
+              "code",
+              "image",
+              "quote",
+              "list",
+              "callout"
+            ],
+            "title": "Type",
+            "description": "Tipo de bloque editorial dentro del lienzo."
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data",
+            "description": "Carga estructurada del bloque (texto, código, url, nivel, etc.)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "CanvasBlock"
+      },
+      "ConfiguracionSitioIn": {
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PerfilModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "technologies": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technologies"
+          },
+          "projects": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProyectoConstruccionModel"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projects"
+          },
+          "avatar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar"
+          }
+        },
+        "type": "object",
+        "title": "ConfiguracionSitioIn"
+      },
+      "ConfiguracionSitioOut": {
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/PerfilModel"
+          },
+          "technologies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Technologies"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProyectoConstruccionModel"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "avatar": {
+            "type": "string",
+            "title": "Avatar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profile",
+          "technologies",
+          "projects",
+          "avatar"
+        ],
+        "title": "ConfiguracionSitioOut"
+      },
+      "DocumentAsyncAccepted": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id",
+            "description": "UUIDv7 de la tarea asíncrona de publicación."
+          },
+          "document_id": {
+            "type": "string",
+            "title": "Document Id",
+            "description": "UUIDv7 del documento encolado."
+          },
+          "status": {
+            "type": "string",
+            "const": "ACCEPTED",
+            "title": "Status",
+            "default": "ACCEPTED"
+          },
+          "target_status": {
+            "$ref": "#/components/schemas/DocumentStatus",
+            "default": "PUBLICADO"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "Confirmación de recepción 202 Accepted."
+          },
+          "accepted_at": {
+            "type": "string",
+            "title": "Accepted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "document_id",
+          "message",
+          "accepted_at"
+        ],
+        "title": "DocumentAsyncAccepted"
+      },
+      "DocumentCreate": {
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Template Id",
+            "description": "UUIDv7 de la plantilla base."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Title",
+            "description": "Título del documento."
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug",
+            "description": "Slug único del documento (generado automáticamente si se omite)."
+          },
+          "content_type": {
+            "type": "string",
+            "enum": [
+              "DEV_BLOG",
+              "LANDING_CV"
+            ],
+            "title": "Content Type",
+            "description": "Tipo de contenido del documento; debe coincidir con target_type de la plantilla.",
+            "default": "DEV_BLOG"
+          },
+          "author": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Author",
+            "description": "Autor editorial.",
+            "default": "Erick"
+          },
+          "metadata_values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata Values",
+            "description": "Valores que cumplen el metadata_contract de la plantilla."
+          },
+          "canvas_blocks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CanvasBlock"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canvas Blocks",
+            "description": "Bloques del lienzo. Si se omiten, se clonan desde la plantilla."
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_id",
+          "title"
+        ],
+        "title": "DocumentCreate",
+        "example": {
+          "author": "Erick",
+          "canvas_blocks": [
+            {
+              "data": {
+                "level": 2,
+                "text": "Resumen"
+              },
+              "id": "blk-1",
+              "type": "heading"
+            },
+            {
+              "data": {
+                "text": "Diseño modular para producción."
+              },
+              "id": "blk-2",
+              "type": "paragraph"
+            }
+          ],
+          "metadata_values": {
+            "reading_minutes": 7,
+            "seo_title": "Guía FastAPI + PostgreSQL"
+          },
+          "slug": "arquitectura-rest-nivel-2-fastapi",
+          "template_id": "0195f8a2-7b4c-7d10-9a11-000000000001",
+          "title": "Arquitectura REST Nivel 2 con FastAPI y PostgreSQL"
+        }
+      },
+      "DocumentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Identificador UUIDv7 del documento."
+          },
+          "template_id": {
+            "type": "string",
+            "title": "Template Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "content_type": {
+            "type": "string",
+            "title": "Content Type",
+            "default": "DEV_BLOG"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "metadata_values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata Values"
+          },
+          "canvas_blocks": {
+            "items": {
+              "$ref": "#/components/schemas/CanvasBlock"
+            },
+            "type": "array",
+            "title": "Canvas Blocks"
+          },
+          "frozen_template": {
+            "$ref": "#/components/schemas/FrozenTemplateSnapshot"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "recompilation_triggered": {
+            "type": "boolean",
+            "title": "Recompilation Triggered",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "template_id",
+          "title",
+          "slug",
+          "status",
+          "metadata_values",
+          "canvas_blocks",
+          "frozen_template",
+          "author",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DocumentOut"
+      },
+      "DocumentPublishRequest": {
+        "properties": {
+          "override_review_warnings": {
+            "type": "boolean",
+            "title": "Override Review Warnings",
+            "description": "Si es true, permite publicar aun cuando existan advertencias en el review-report.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "DocumentPublishRequest",
+        "example": {
+          "override_review_warnings": false
+        }
+      },
+      "DocumentStatus": {
+        "type": "string",
+        "enum": [
+          "BORRADOR",
+          "EN_REVISION",
+          "PUBLICADO",
+          "ARCHIVADO"
+        ],
+        "title": "DocumentStatus"
+      },
+      "DocumentTransitionRequest": {
+        "properties": {
+          "target_status": {
+            "$ref": "#/components/schemas/DocumentStatus",
+            "description": "Estado destino permitido: BORRADOR -> EN_REVISION -> PUBLICADO -> ARCHIVADO."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Motivo o nota de auditoría de la transición editorial."
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_status"
+        ],
+        "title": "DocumentTransitionRequest",
+        "example": {
+          "reason": "Listo para revisión técnica final.",
+          "target_status": "EN_REVISION"
+        }
+      },
+      "DocumentUpdate": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "metadata_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Values"
+          },
+          "canvas_blocks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CanvasBlock"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canvas Blocks"
+          }
+        },
+        "type": "object",
+        "title": "DocumentUpdate"
+      },
+      "FrozenTemplateSnapshot": {
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "title": "Template Id",
+            "description": "UUIDv7 de la plantilla original."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "allow_published_edit": {
+            "type": "boolean",
+            "title": "Allow Published Edit",
+            "default": false
+          },
+          "metadata_contract": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetadataFieldSpec"
+            },
+            "type": "object",
+            "title": "Metadata Contract"
+          },
+          "layout_structure": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Layout Structure"
+          },
+          "canvas_blocks": {
+            "items": {
+              "$ref": "#/components/schemas/CanvasBlock"
+            },
+            "type": "array",
+            "title": "Canvas Blocks"
+          },
+          "frozen_at": {
+            "type": "string",
+            "title": "Frozen At",
+            "description": "Momento UTC en que se congeló la plantilla."
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_id",
+          "name",
+          "slug",
+          "version",
+          "metadata_contract",
+          "canvas_blocks",
+          "frozen_at"
+        ],
+        "title": "FrozenTemplateSnapshot"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status",
+            "description": "Estado general del servicio."
+          },
+          "service": {
+            "type": "string",
+            "title": "Service",
+            "description": "Identificador del servicio CMS."
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Versión desplegada de la API."
+          },
+          "environment": {
+            "type": "string",
+            "title": "Environment",
+            "description": "Entorno de ejecución (development/production)."
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "disconnected"
+            ],
+            "title": "Database",
+            "description": "Estado de conectividad con la base de datos."
+          },
+          "timestamp": {
+            "type": "string",
+            "title": "Timestamp",
+            "description": "Marca de tiempo UTC ISO-8601."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "version",
+          "environment",
+          "database",
+          "timestamp"
+        ],
+        "title": "HealthResponse",
+        "example": {
+          "database": "connected",
+          "environment": "production",
+          "service": "cms-core-api",
+          "status": "ok",
+          "timestamp": "2026-12-03T08:00:00Z",
+          "version": "2.0.0"
+        }
+      },
+      "IdeaIn": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 180,
+            "minLength": 3,
+            "title": "Title",
+            "description": "Título de la idea"
+          },
+          "content": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Content",
+            "description": "Descripción o notas de la idea"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "Etiquetas asociadas"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "borrador",
+              "publicado"
+            ],
+            "title": "Status",
+            "default": "borrador"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "content"
+        ],
+        "title": "IdeaIn"
+      },
+      "IdeaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updatedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "content",
+          "tags",
+          "status",
+          "date",
+          "updatedAt"
+        ],
+        "title": "IdeaOut"
+      },
+      "LikeRequest": {
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "like",
+                  "unlike",
+                  "toggle"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action",
+            "description": "Acción de like"
+          },
+          "liked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Liked",
+            "description": "Estado explícito de like (True suma, False resta)"
+          },
+          "toggle": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Toggle",
+            "description": "Flag booleano para alternar"
+          }
+        },
+        "type": "object",
+        "title": "LikeRequest"
+      },
+      "MetadataFieldSpec": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "string",
+              "number",
+              "boolean",
+              "array",
+              "object"
+            ],
+            "title": "Type",
+            "description": "Tipo de dato esperado para el campo de metadato.",
+            "default": "string"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required",
+            "description": "Indica si el campo es obligatorio al crear o actualizar un documento.",
+            "default": false
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "Descripción semántica del campo.",
+            "default": ""
+          },
+          "default": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default",
+            "description": "Valor por defecto opcional."
+          }
+        },
+        "type": "object",
+        "title": "MetadataFieldSpec"
+      },
+      "MetricSnapshot": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id",
+            "description": "UUIDv7 del documento."
+          },
+          "metric_reference_id": {
+            "type": "string",
+            "title": "Metric Reference Id",
+            "description": "Identificador único de referencia de la métrica."
+          },
+          "views_total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Views Total",
+            "description": "Total de vistas acumuladas."
+          },
+          "unique_visitors": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Unique Visitors",
+            "description": "Total de visitantes únicos."
+          },
+          "avg_dwell_time_sec": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Avg Dwell Time Sec",
+            "description": "Tiempo promedio de permanencia en segundos."
+          },
+          "bounce_rate_bp": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Bounce Rate Bp",
+            "description": "Tasa de rebote en basis points (0-10000)."
+          },
+          "conversion_rate_bp": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Conversion Rate Bp",
+            "description": "Tasa de conversión en basis points (0-10000)."
+          },
+          "ad_impressions": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Ad Impressions",
+            "description": "Impresiones publicitarias acumuladas."
+          },
+          "post_lifecycle_stage": {
+            "type": "string",
+            "enum": [
+              "LAUNCH",
+              "GROWTH",
+              "EVERGREEN",
+              "ARCHIVED"
+            ],
+            "title": "Post Lifecycle Stage",
+            "description": "Etapa del ciclo de vida editorial del documento."
+          },
+          "captured_at": {
+            "type": "string",
+            "title": "Captured At",
+            "description": "Marca de tiempo UTC ISO-8601 del snapshot."
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "metric_reference_id",
+          "views_total",
+          "unique_visitors",
+          "avg_dwell_time_sec",
+          "bounce_rate_bp",
+          "conversion_rate_bp",
+          "ad_impressions",
+          "post_lifecycle_stage",
+          "captured_at"
+        ],
+        "title": "MetricSnapshot"
+      },
+      "PerfilModel": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "default": "Estudiante de Ingeniería · Dev"
+          },
+          "bio": {
+            "type": "string",
+            "title": "Bio",
+            "default": ""
+          },
+          "location": {
+            "type": "string",
+            "title": "Location",
+            "default": "México"
+          },
+          "githubUrl": {
+            "type": "string",
+            "title": "Githuburl",
+            "default": "https://github.com/Z3K-Erick"
+          },
+          "githubLabel": {
+            "type": "string",
+            "title": "Githublabel",
+            "default": "GitHub"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "PerfilModel"
+      },
+      "ProyectoConstruccionModel": {
+        "properties": {
+          "icon": {
+            "type": "string",
+            "title": "Icon",
+            "default": "</>"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "desc": {
+            "type": "string",
+            "title": "Desc",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ProyectoConstruccionModel"
+      },
+      "PublicacionIn": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 180,
+            "minLength": 3,
+            "title": "Title",
+            "description": "Título de la publicación o proyecto"
+          },
+          "content": {
+            "type": "string",
+            "minLength": 5,
+            "title": "Content",
+            "description": "Contenido en formato Markdown"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Proyecto",
+              "Nota",
+              "Guía"
+            ],
+            "title": "Kind",
+            "description": "Categoría o tipo de post",
+            "default": "Proyecto"
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "side",
+              "top"
+            ],
+            "title": "Layout",
+            "description": "Disposición visual de la portada",
+            "default": "side"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "Lista de tecnologías o etiquetas"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "description": "Ruta o DataURL de la imagen de portada",
+            "default": ""
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "publicado",
+              "borrador"
+            ],
+            "title": "Status",
+            "description": "Estado editorial",
+            "default": "publicado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "content"
+        ],
+        "title": "PublicacionIn"
+      },
+      "PublicacionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "layout": {
+            "type": "string",
+            "title": "Layout"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updatedat"
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views",
+            "default": 0
+          },
+          "likes": {
+            "type": "integer",
+            "title": "Likes",
+            "default": 0
+          },
+          "excerpt": {
+            "type": "string",
+            "title": "Excerpt"
+          },
+          "readTime": {
+            "type": "string",
+            "title": "Readtime"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "layout",
+          "content",
+          "tags",
+          "category",
+          "image",
+          "status",
+          "date",
+          "updatedAt",
+          "excerpt",
+          "readTime"
+        ],
+        "title": "PublicacionOut"
+      },
+      "PublicacionPatch": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 180,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Proyecto",
+                  "Nota",
+                  "Guía"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "layout": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "side",
+                  "top"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "publicado",
+                  "borrador"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "title": "PublicacionPatch"
+      },
+      "ReviewReportIn": {
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Report Id",
+            "description": "Identificador único del reporte de auditoría."
+          },
+          "findings": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Findings",
+            "description": "Lista de hallazgos (warnings/errores/observaciones) generados por el auditor."
+          },
+          "audited_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audited At",
+            "description": "Marca de tiempo UTC ISO-8601 de ejecución de la auditoría."
+          }
+        },
+        "type": "object",
+        "required": [
+          "report_id"
+        ],
+        "title": "ReviewReportIn",
+        "example": {
+          "audited_at": "2026-12-03T10:00:00Z",
+          "findings": [
+            {
+              "code": "SEO_ALT_MISSING",
+              "message": "Una imagen del lienzo no tiene texto alternativo.",
+              "severity": "warning"
+            }
+          ],
+          "report_id": "rep-audit-001"
+        }
+      },
+      "ReviewReportOut": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id",
+            "description": "UUIDv7 del documento auditado."
+          },
+          "report_id": {
+            "type": "string",
+            "title": "Report Id",
+            "description": "Identificador único del reporte de auditoría."
+          },
+          "findings": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "audited_at": {
+            "type": "string",
+            "title": "Audited At",
+            "description": "Marca de tiempo UTC ISO-8601 de la auditoría."
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus",
+            "description": "Estado actual del documento."
+          },
+          "has_warnings": {
+            "type": "boolean",
+            "title": "Has Warnings",
+            "description": "Indica si existen advertencias en el reporte.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "report_id",
+          "audited_at",
+          "status"
+        ],
+        "title": "ReviewReportOut"
+      },
+      "SubmitReviewRequest": {
+        "properties": {
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes",
+            "description": "Notas opcionales del autor al enviar el documento a revisión."
+          }
+        },
+        "type": "object",
+        "title": "SubmitReviewRequest"
+      },
+      "TemplateCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 3,
+            "title": "Name",
+            "description": "Nombre legible de la plantilla."
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug",
+            "description": "Slug URL único. Si se omite, se genera automáticamente desde el nombre."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Description",
+            "description": "Propósito editorial de la plantilla.",
+            "default": ""
+          },
+          "target_type": {
+            "type": "string",
+            "enum": [
+              "DEV_BLOG",
+              "LANDING_CV"
+            ],
+            "title": "Target Type",
+            "description": "Tipo de documento objetivo de la plantilla (inmutable tras creación).",
+            "default": "DEV_BLOG"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "description": "Indica si esta plantilla es la plantilla por defecto activa del sistema.",
+            "default": false
+          },
+          "allow_published_edit": {
+            "type": "boolean",
+            "title": "Allow Published Edit",
+            "description": "Política de mutabilidad post-publicación (inmutable tras creación).",
+            "default": false
+          },
+          "metadata_contract": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetadataFieldSpec"
+            },
+            "type": "object",
+            "title": "Metadata Contract",
+            "description": "Contrato de metadatos tipados que deberán cumplir los documentos."
+          },
+          "layout_structure": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Layout Structure",
+            "description": "Estructura de regiones/diseño de la plantilla."
+          },
+          "canvas_blocks": {
+            "items": {
+              "$ref": "#/components/schemas/CanvasBlock"
+            },
+            "type": "array",
+            "title": "Canvas Blocks",
+            "description": "Estructura base de bloques del lienzo editorial."
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "description": "Indica si la plantilla está habilitada para nuevos documentos.",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TemplateCreate",
+        "example": {
+          "canvas_blocks": [
+            {
+              "data": {
+                "level": 2,
+                "text": "Introducción"
+              },
+              "id": "blk-intro",
+              "type": "heading"
+            },
+            {
+              "data": {
+                "text": "Escribe aquí..."
+              },
+              "id": "blk-body",
+              "type": "paragraph"
+            }
+          ],
+          "description": "Plantilla estándar para artículos de ingeniería con resumen SEO y bloques.",
+          "is_active": true,
+          "metadata_contract": {
+            "reading_minutes": {
+              "default": 5,
+              "required": false,
+              "type": "number"
+            },
+            "seo_title": {
+              "description": "Título SEO",
+              "required": true,
+              "type": "string"
+            }
+          },
+          "name": "Artículo Técnico DevBlog",
+          "slug": "articulo-tecnico-devblog"
+        }
+      },
+      "TemplateDeleteOut": {
+        "properties": {
+          "deleted_template_id": {
+            "type": "string",
+            "title": "Deleted Template Id",
+            "description": "UUIDv7 de la plantilla eliminada."
+          },
+          "reassigned_drafts_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Reassigned Drafts Count",
+            "description": "Documentos en BORRADOR/EN_REVISION reasignados."
+          },
+          "active_fallback_template_id": {
+            "type": "string",
+            "title": "Active Fallback Template Id",
+            "description": "UUIDv7 de la plantilla receptora activa."
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted_template_id",
+          "reassigned_drafts_count",
+          "active_fallback_template_id"
+        ],
+        "title": "TemplateDeleteOut"
+      },
+      "TemplateOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Identificador UUIDv7 de la plantilla."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "target_type": {
+            "type": "string",
+            "title": "Target Type",
+            "default": "DEV_BLOG"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "default": false
+          },
+          "allow_published_edit": {
+            "type": "boolean",
+            "title": "Allow Published Edit",
+            "default": false
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "metadata_contract": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetadataFieldSpec"
+            },
+            "type": "object",
+            "title": "Metadata Contract"
+          },
+          "layout_structure": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Layout Structure"
+          },
+          "canvas_blocks": {
+            "items": {
+              "$ref": "#/components/schemas/CanvasBlock"
+            },
+            "type": "array",
+            "title": "Canvas Blocks"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "description",
+          "version",
+          "metadata_contract",
+          "canvas_blocks",
+          "is_active",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "TemplateOut"
+      },
+      "TemplateUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "target_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Type",
+            "description": "Inmutable: enviar un valor distinto produce 409."
+          },
+          "is_default": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Default"
+          },
+          "allow_published_edit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Published Edit",
+            "description": "Inmutable: enviar un valor distinto produce 409."
+          },
+          "metadata_contract": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/MetadataFieldSpec"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Contract"
+          },
+          "layout_structure": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout Structure"
+          },
+          "canvas_blocks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CanvasBlock"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canvas Blocks"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "title": "TemplateUpdate"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Salud y Operación",
+      "description": "Verificación de disponibilidad del servicio y conectividad de base de datos."
+    },
+    {
+      "name": "CMS Core · Templates",
+      "description": "Contrato `cms-core-api` para definir plantillas editoriales con `UUIDv7`, `metadata_contract`, `canvas_blocks` e idempotencia."
+    },
+    {
+      "name": "CMS Core · Documents",
+      "description": "Contrato `cms-core-api` para gestionar documentos con flujo `BORRADOR -> EN_REVISION -> PUBLICADO -> ARCHIVADO`, `frozen_template` y publicación asíncrona (`202 Accepted`)."
+    },
+    {
+      "name": "Proyectos y Publicaciones",
+      "description": "Recursos de publicaciones y proyectos consumidos por el panel DevBlog."
+    },
+    {
+      "name": "Telemetría y Métricas",
+      "description": "Registro de vistas, likes y resumen analítico."
+    },
+    {
+      "name": "Ideas",
+      "description": "Borradores rápidos e ideas editoriales."
+    },
+    {
+      "name": "Perfil y Configuración",
+      "description": "Perfil del autor, tecnologías y proyectos destacados."
+    },
+    {
+      "name": "Exportación Pública",
+      "description": "Snapshot JSON de contenido publicado para sitios estáticos."
+    }
+  ]
+}

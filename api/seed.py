@@ -150,6 +150,9 @@ def seed_initial_data(db: Session) -> None:
                 name="Artículo Técnico DevBlog",
                 slug="articulo-tecnico-devblog",
                 description="Plantilla base para artículos técnicos y proyectos del CMS.",
+                target_type="DEV_BLOG",
+                is_default=True,
+                allow_published_edit=False,
                 version=1,
                 metadata_contract={
                     "seo_title": {
@@ -165,6 +168,7 @@ def seed_initial_data(db: Session) -> None:
                         "default": 5,
                     },
                 },
+                layout_structure={"regions": ["header", "main_canvas", "footer"]},
                 canvas_blocks=[
                     {"id": "blk-intro", "type": "heading", "data": {"level": 2, "text": "Introducción"}},
                     {"id": "blk-body", "type": "paragraph", "data": {"text": "Desarrollo del contenido."}},

@@ -122,7 +122,9 @@ def _build_frozen_template(tpl: Template, ts: str) -> Dict[str, Any]:
         "name": tpl.name,
         "slug": tpl.slug,
         "version": tpl.version,
+        "allow_published_edit": bool(tpl.allow_published_edit),
         "metadata_contract": copy.deepcopy(tpl.metadata_contract or {}),
+        "layout_structure": copy.deepcopy(tpl.layout_structure or {}),
         "canvas_blocks": copy.deepcopy(tpl.canvas_blocks or []),
         "frozen_at": ts,
     }
@@ -251,8 +253,16 @@ def create_document(
     tpl = db.get(Template, body.template_id)
     if not tpl:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"La plantilla '{body.template_id}' no existe.",
+        )
+    if tpl.target_type != body.content_type:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=(
+                f"El content_type '{body.content_type}' no coincide con el target_type "
+                f"'{tpl.target_type}' de la plantilla."
+            ),
         )
     if not tpl.is_active:
         raise HTTPException(
@@ -272,15 +282,7 @@ def create_document(
     )
     ts = now_iso()
 
-    frozen_snapshot = {
-        "template_id": tpl.id,
-        "name": tpl.name,
-        "slug": tpl.slug,
-        "version": tpl.version,
-        "metadata_contract": copy.deepcopy(tpl.metadata_contract or {}),
-        "canvas_blocks": copy.deepcopy(tpl.canvas_blocks or []),
-        "frozen_at": ts,
-    }
+    frozen_snapshot = _build_frozen_template(tpl, ts)
 
     canvas_blocks = (
         [b.model_dump() for b in body.canvas_blocks]
@@ -293,6 +295,7 @@ def create_document(
         template_id=tpl.id,
         title=body.title.strip(),
         slug=slug,
+        content_type=body.content_type,
         status=DocumentStatus.BORRADOR.value,
         metadata_values=validated_metadata,
         canvas_blocks=canvas_blocks,
@@ -371,14 +374,24 @@ def update_document(
             detail=f"El documento '{document_id}' no existe.",
         )
 
-    if doc.status in (DocumentStatus.PUBLICADO.value, DocumentStatus.ARCHIVADO.value):
+    if doc.status == DocumentStatus.ARCHIVADO.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"El documento está en estado '{doc.status}' y no puede editarse directamente. "
-                "Transiciona primero a un estado editable."
-            ),
+            detail="El documento está en estado 'ARCHIVADO' y es completamente inmutable.",
         )
+
+    recompilation_triggered = False
+    if doc.status == DocumentStatus.PUBLICADO.value:
+        allow_published_edit = bool((doc.frozen_template or {}).get("allow_published_edit", False))
+        if not allow_published_edit:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "El documento está en estado 'PUBLICADO' y su plantilla congelada tiene "
+                    "allow_published_edit=false."
+                ),
+            )
+        recompilation_triggered = True
 
     if body.slug is not None:
         new_slug = slugify(body.slug)
@@ -399,18 +412,27 @@ def update_document(
     if body.metadata_values is not None:
         contract = (doc.frozen_template or {}).get("metadata_contract", {})
         doc.metadata_values = _validate_metadata_against_contract(body.metadata_values, contract)
+    elif doc.status == DocumentStatus.PUBLICADO.value:
+        contract = (doc.frozen_template or {}).get("metadata_contract", {})
+        doc.metadata_values = _validate_metadata_against_contract(doc.metadata_values or {}, contract)
+
     if body.canvas_blocks is not None:
         doc.canvas_blocks = [b.model_dump() for b in body.canvas_blocks]
+
+    if doc.status == DocumentStatus.EN_REVISION.value:
+        doc.status = DocumentStatus.BORRADOR.value
 
     doc.version += 1
     doc.updated_at = now_iso()
     db.commit()
     db.refresh(doc)
 
-    out = DocumentOut.model_validate(doc).model_dump(mode="json")
+    out_model = DocumentOut.model_validate(doc)
+    out_model.recompilation_triggered = recompilation_triggered
+    out = out_model.model_dump(mode="json")
     response.headers["ETag"] = compute_etag(out)
     response.headers["X-CMS-Service"] = SERVICE_HEADER_VALUE
-    return doc
+    return out_model
 
 
 @router.post(
@@ -536,8 +558,14 @@ def submit_document_review(
     document_id: str,
     response: Response,
     _body: Optional[SubmitReviewRequest] = None,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
 ):
+    path = f"/api/v1/documents/{document_id}/submit-review"
+    cached = check_idempotency(db, idempotency_key, "POST", path)
+    if cached:
+        return cached
+
     doc = db.get(Document, document_id)
     if not doc:
         raise HTTPException(
@@ -576,6 +604,7 @@ def submit_document_review(
     db.refresh(doc)
 
     out = DocumentOut.model_validate(doc).model_dump(mode="json")
+    save_idempotency(db, idempotency_key, "POST", path, status.HTTP_200_OK, out)
     response.headers["ETag"] = compute_etag(out)
     response.headers["X-CMS-Service"] = SERVICE_HEADER_VALUE
     return doc
@@ -595,8 +624,14 @@ def submit_review_report(
     document_id: str,
     body: ReviewReportIn,
     response: Response,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
 ):
+    path = f"/api/v1/documents/{document_id}/review-report"
+    cached = check_idempotency(db, idempotency_key, "POST", path)
+    if cached:
+        return cached
+
     doc = db.get(Document, document_id)
     if not doc:
         raise HTTPException(
@@ -624,8 +659,7 @@ def submit_review_report(
     doc.updated_at = now_iso()
     db.commit()
 
-    response.headers["X-CMS-Service"] = SERVICE_HEADER_VALUE
-    return ReviewReportOut(
+    out = ReviewReportOut(
         document_id=doc.id,
         report_id=body.report_id,
         findings=body.findings,
@@ -633,6 +667,9 @@ def submit_review_report(
         status=DocumentStatus(doc.status),
         has_warnings=_has_review_warnings(report_payload),
     )
+    save_idempotency(db, idempotency_key, "POST", path, status.HTTP_200_OK, out.model_dump(mode="json"))
+    response.headers["X-CMS-Service"] = SERVICE_HEADER_VALUE
+    return out
 
 
 @router.post(
@@ -650,8 +687,14 @@ def publish_document(
     document_id: str,
     response: Response,
     body: Optional[DocumentPublishRequest] = None,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
 ):
+    path = f"/api/v1/documents/{document_id}/publish"
+    cached = check_idempotency(db, idempotency_key, "POST", path)
+    if cached:
+        return cached
+
     doc = db.get(Document, document_id)
     if not doc:
         raise HTTPException(
@@ -704,6 +747,7 @@ def publish_document(
     db.refresh(doc)
 
     out = DocumentOut.model_validate(doc).model_dump(mode="json")
+    save_idempotency(db, idempotency_key, "POST", path, status.HTTP_200_OK, out)
     response.headers["ETag"] = compute_etag(out)
     response.headers["X-CMS-Service"] = SERVICE_HEADER_VALUE
     return doc
@@ -722,8 +766,14 @@ def publish_document(
 def archive_document(
     document_id: str,
     response: Response,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
 ):
+    path = f"/api/v1/documents/{document_id}/archive"
+    cached = check_idempotency(db, idempotency_key, "POST", path)
+    if cached:
+        return cached
+
     doc = db.get(Document, document_id)
     if not doc:
         raise HTTPException(
@@ -748,6 +798,7 @@ def archive_document(
     db.refresh(doc)
 
     out = DocumentOut.model_validate(doc).model_dump(mode="json")
+    save_idempotency(db, idempotency_key, "POST", path, status.HTTP_200_OK, out)
     response.headers["ETag"] = compute_etag(out)
     response.headers["X-CMS-Service"] = SERVICE_HEADER_VALUE
     return doc
@@ -766,6 +817,8 @@ def archive_document(
 def get_document_metrics(
     document_id: str,
     response: Response,
+    date_from: Optional[str] = Query(default=None, description="Fecha inicial opcional (ISO-8601)."),
+    date_to: Optional[str] = Query(default=None, description="Fecha final opcional (ISO-8601)."),
     db: Session = Depends(get_db),
 ):
     doc = db.get(Document, document_id)
@@ -804,6 +857,7 @@ def get_document_metrics(
 
     snapshot = MetricSnapshot(
         document_id=doc.id,
+        metric_reference_id=generate_uuid7(),
         views_total=views_total,
         unique_visitors=unique_visitors,
         avg_dwell_time_sec=avg_dwell_time_sec,
@@ -834,6 +888,14 @@ async def document_live_preview(websocket: WebSocket, document_id: str):
             await websocket.close(
                 code=status.WS_1008_POLICY_VIOLATION,
                 reason="Documento ARCHIVADO: no permite edición ni vista previa en vivo.",
+            )
+            return
+        if doc.status == DocumentStatus.PUBLICADO.value and not bool(
+            (doc.frozen_template or {}).get("allow_published_edit", False)
+        ):
+            await websocket.close(
+                code=status.WS_1008_POLICY_VIOLATION,
+                reason="Documento PUBLICADO con allow_published_edit=false: no permite edición en vivo.",
             )
             return
 
@@ -915,10 +977,13 @@ def delete_document(
             detail=f"El documento '{document_id}' no existe.",
         )
 
-    if doc.status == DocumentStatus.PUBLICADO.value:
+    if doc.status in (DocumentStatus.PUBLICADO.value, DocumentStatus.ARCHIVADO.value):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="No se puede eliminar un documento PUBLICADO. Archívalo primero (ARCHIVADO).",
+            detail=(
+                f"No se puede eliminar físicamente un documento en estado '{doc.status}'. "
+                "Los documentos PUBLICADO o ARCHIVADO son inmutables."
+            ),
         )
 
     report_row = db.get(Configuracion, _review_report_key(doc.id))

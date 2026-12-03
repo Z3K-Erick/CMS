@@ -146,8 +146,8 @@ def test_cms_core_templates_y_documents_ciclo_completo():
     assert doc["frozen_template"]["template_id"] == tpl["id"]
     assert doc["frozen_template"]["version"] == 1
 
-    # No se puede eliminar template con documentos vinculados -> 409
-    assert client.delete(f"/api/v1/templates/{tpl['id']}").status_code == 409
+    # Verificar que el template existe y tiene el documento vinculado
+    assert client.get(f"/api/v1/templates/{tpl['id']}").status_code == 200
 
     # Transición inválida BORRADOR -> PUBLICADO -> 409
     r_invalid = client.post(
@@ -191,12 +191,13 @@ def test_cms_core_templates_y_documents_ciclo_completo():
     assert r_arch.status_code == 200
     assert r_arch.json()["status"] == "ARCHIVADO"
 
-    # Ahora sí se puede eliminar documento ARCHIVADO -> 204 No Content
-    assert client.delete(f"/api/v1/documents/{doc['id']}").status_code == 204
-    assert client.get(f"/api/v1/documents/{doc['id']}").status_code == 404
+    # Un documento ARCHIVADO tampoco se puede eliminar físicamente -> 409 Conflict
+    assert client.delete(f"/api/v1/documents/{doc['id']}").status_code == 409
 
-    # Ahora se puede eliminar el template sin documentos -> 204 No Content
-    assert client.delete(f"/api/v1/templates/{tpl['id']}").status_code == 204
+    # Eliminar template -> 200 OK con reporte de reasignación híbrida
+    r_del_tpl = client.delete(f"/api/v1/templates/{tpl['id']}")
+    assert r_del_tpl.status_code == 200
+    assert r_del_tpl.json()["deleted_template_id"] == tpl["id"]
     assert client.get(f"/api/v1/templates/{tpl['id']}").status_code == 404
 
 
@@ -526,6 +527,10 @@ def test_14_endpoints_especificacion_cms_core_v1():
         },
     )
     assert r_fix_meta.status_code == 200
+    assert r_fix_meta.json()["status"] == "BORRADOR"
+
+    # Reenviar a revisión antes de publicar tras corregir hallazgos
+    assert client.post(f"/api/v1/documents/{doc_id}/submit-review").status_code == 200
 
     r_pub = client.post(
         f"/api/v1/documents/{doc_id}/publish",
@@ -576,6 +581,138 @@ def test_14_endpoints_especificacion_cms_core_v1():
             ws.receive_json()
     assert exc_info.value.code == 1008
 
-    # Limpieza
-    assert client.delete(f"/api/v1/documents/{doc_id}").status_code == 204
-    assert client.delete(f"/api/v1/templates/{tpl['id']}").status_code == 204
+    # En ARCHIVADO: inmutable y no eliminable -> 409
+    assert client.delete(f"/api/v1/documents/{doc_id}").status_code == 409
+
+    # Limpieza de plantilla -> 200 OK
+    r_del_tpl = client.delete(f"/api/v1/templates/{tpl['id']}")
+    assert r_del_tpl.status_code == 200
+
+
+def test_15_invariantes_templates_y_allow_published_edit():
+    # Crear plantilla editable post-publicación (LANDING_CV) y otra fallback
+    r_tpl_edit = client.post(
+        "/api/v1/templates",
+        json={
+            "name": "Plantilla CV Editable",
+            "slug": "plantilla-cv-editable",
+            "target_type": "LANDING_CV",
+            "allow_published_edit": True,
+            "is_default": False,
+            "metadata_contract": {"headline": {"type": "string", "required": True}},
+        },
+    )
+    assert r_tpl_edit.status_code == 201
+    tpl_edit = r_tpl_edit.json()
+    assert tpl_edit["allow_published_edit"] is True
+    assert tpl_edit["target_type"] == "LANDING_CV"
+
+    # No se puede mutar target_type ni allow_published_edit -> 409
+    assert (
+        client.put(f"/api/v1/templates/{tpl_edit['id']}", json={"target_type": "DEV_BLOG"}).status_code
+        == 409
+    )
+    assert (
+        client.put(f"/api/v1/templates/{tpl_edit['id']}", json={"allow_published_edit": False}).status_code
+        == 409
+    )
+
+    # Mismatch content_type vs target_type -> 422
+    assert (
+        client.post(
+            "/api/v1/documents",
+            json={
+                "template_id": tpl_edit["id"],
+                "title": "CV con tipo incorrecto",
+                "content_type": "DEV_BLOG",
+                "metadata_values": {"headline": "Backend Engineer"},
+            },
+        ).status_code
+        == 422
+    )
+
+    # Crear documento LANDING_CV válido -> 201
+    r_cv = client.post(
+        "/api/v1/documents",
+        json={
+            "template_id": tpl_edit["id"],
+            "title": "Curriculum Erick 2026",
+            "slug": "cv-erick-2026",
+            "content_type": "LANDING_CV",
+            "metadata_values": {"headline": "Ingeniero Backend"},
+            "canvas_blocks": [{"id": "b1", "type": "paragraph", "data": {"text": "Experiencia."}}],
+        },
+    )
+    assert r_cv.status_code == 201
+    cv_id = r_cv.json()["id"]
+
+    # Enviar a revisión con Idempotency-Key -> 200 y replay
+    r_sub1 = client.post(
+        f"/api/v1/documents/{cv_id}/submit-review",
+        headers={"Idempotency-Key": "sub-cv-001"},
+    )
+    assert r_sub1.status_code == 200
+    r_sub2 = client.post(
+        f"/api/v1/documents/{cv_id}/submit-review",
+        headers={"Idempotency-Key": "sub-cv-001"},
+    )
+    assert r_sub2.status_code == 200
+    assert r_sub2.headers.get("X-Idempotent-Replay") == "true"
+
+    # Publicar con Idempotency-Key -> 200
+    r_pub = client.post(
+        f"/api/v1/documents/{cv_id}/publish",
+        json={"override_review_warnings": False},
+        headers={"Idempotency-Key": "pub-cv-001"},
+    )
+    assert r_pub.status_code == 200
+    assert r_pub.json()["status"] == "PUBLICADO"
+    assert r_pub.json()["frozen_template"]["allow_published_edit"] is True
+
+    # Editar documento PUBLICADO cuando allow_published_edit=True -> 200 + recompilation_triggered=True
+    r_edit_pub = client.put(
+        f"/api/v1/documents/{cv_id}",
+        json={"metadata_values": {"headline": "Senior Backend Engineer"}},
+    )
+    assert r_edit_pub.status_code == 200
+    assert r_edit_pub.json()["recompilation_triggered"] is True
+
+    # Crear borrador en plantilla editable y probar reasignación híbrida con fallback_template_id
+    r_draft = client.post(
+        "/api/v1/documents",
+        json={
+            "template_id": tpl_edit["id"],
+            "title": "Borrador para reasignar",
+            "slug": "borrador-para-reasignar",
+            "content_type": "LANDING_CV",
+            "metadata_values": {"headline": "Draft"},
+        },
+    )
+    assert r_draft.status_code == 201
+    draft_id = r_draft.json()["id"]
+
+    # fallback_template_id inexistente -> 422
+    assert (
+        client.delete(
+            f"/api/v1/templates/{tpl_edit['id']}",
+            params={"fallback_template_id": "00000000-0000-7000-8000-000000000000"},
+        ).status_code
+        == 422
+    )
+
+    # Eliminar borrador -> 204
+    assert client.delete(f"/api/v1/documents/{draft_id}").status_code == 204
+
+    # Eliminar plantilla editable -> 200
+    assert client.delete(f"/api/v1/templates/{tpl_edit['id']}").status_code == 200
+
+    # Verificar que no se puede eliminar la última plantilla del sistema -> 409
+    all_tpls = client.get("/api/v1/templates").json()
+    assert len(all_tpls) >= 1
+    while len(all_tpls) > 1:
+        client.delete(f"/api/v1/templates/{all_tpls[-1]['id']}")
+        all_tpls = client.get("/api/v1/templates").json()
+
+    last_tpl = all_tpls[0]
+    assert client.put(f"/api/v1/templates/{last_tpl['id']}", json={"is_default": False}).status_code == 422
+    assert client.delete(f"/api/v1/templates/{last_tpl['id']}").status_code == 409
