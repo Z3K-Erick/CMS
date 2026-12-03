@@ -73,6 +73,11 @@ def test_00c_openapi_swagger_completo():
     assert "/api/v1/documents" in spec["paths"]
     assert "/api/v1/documents/{document_id}/transition" in spec["paths"]
     assert "/api/v1/documents/{document_id}/publish-async" in spec["paths"]
+    assert "/api/v1/documents/{document_id}/submit-review" in spec["paths"]
+    assert "/api/v1/documents/{document_id}/review-report" in spec["paths"]
+    assert "/api/v1/documents/{document_id}/publish" in spec["paths"]
+    assert "/api/v1/documents/{document_id}/archive" in spec["paths"]
+    assert "/api/v1/documents/{document_id}/metrics" in spec["paths"]
 
 
 # ---------------------------------------------------------------------------
@@ -374,3 +379,203 @@ def test_13_resumen_analytics_summary():
     r_alias = client.get("/analytics/summary")
     assert r_alias.status_code == 200
     assert r_alias.json()["total_views"] == data["total_views"]
+
+
+# ---------------------------------------------------------------------------
+# 4. Endpoints exactos de Especificacion_API_CMS_Core_v1.pdf
+# ---------------------------------------------------------------------------
+def test_14_endpoints_especificacion_cms_core_v1():
+    import pytest
+    from starlette.websockets import WebSocketDisconnect
+
+    # Crear plantilla base para las pruebas del ciclo editorial v1
+    r_tpl = client.post(
+        "/api/v1/templates",
+        json={
+            "name": "Plantilla Especificación CMS Core v1",
+            "slug": "plantilla-spec-cms-v1",
+            "description": "Plantilla para validar los 6 endpoints exactos.",
+            "metadata_contract": {
+                "seo_title": {"type": "string", "required": True},
+                "reading_minutes": {"type": "number", "required": False, "default": 4},
+            },
+            "canvas_blocks": [],
+        },
+    )
+    assert r_tpl.status_code == 201
+    tpl = r_tpl.json()
+
+    # Crear documento con canvas_blocks vacío
+    r_doc = client.post(
+        "/api/v1/documents",
+        json={
+            "template_id": tpl["id"],
+            "title": "Documento Ciclo Editorial v1",
+            "slug": "documento-ciclo-editorial-v1",
+            "metadata_values": {"seo_title": "SEO Ciclo v1"},
+            "canvas_blocks": [],
+        },
+    )
+    assert r_doc.status_code == 201
+    doc = r_doc.json()
+    doc_id = doc["id"]
+
+    # En BORRADOR: metrics -> 409, review-report -> 409, publish -> 409, archive -> 409
+    assert client.get(f"/api/v1/documents/{doc_id}/metrics").status_code == 409
+    assert (
+        client.post(
+            f"/api/v1/documents/{doc_id}/review-report",
+            json={"report_id": "rep-early", "findings": [], "audited_at": "2026-12-03T10:00:00Z"},
+        ).status_code
+        == 409
+    )
+    assert client.post(f"/api/v1/documents/{doc_id}/publish", json={"override_review_warnings": False}).status_code == 409
+    assert client.post(f"/api/v1/documents/{doc_id}/archive").status_code == 409
+
+    # 1) submit-review con canvas_blocks vacío -> 422
+    assert client.post(f"/api/v1/documents/{doc_id}/submit-review").status_code == 422
+
+    # Agregar bloques y enviar a revisión -> 200 EN_REVISION
+    r_upd = client.put(
+        f"/api/v1/documents/{doc_id}",
+        json={
+            "canvas_blocks": [
+                {"id": "blk-1", "type": "heading", "data": {"level": 2, "text": "Introducción"}},
+                {"id": "blk-2", "type": "paragraph", "data": {"text": "Contenido listo para auditoría."}},
+            ]
+        },
+    )
+    assert r_upd.status_code == 200
+
+    # WebSocket live-preview permitido en BORRADOR
+    with client.websocket_connect(f"/api/v1/documents/{doc_id}/live-preview") as ws:
+        initial = ws.receive_json()
+        assert initial["event"] == "sync"
+        assert initial["document_id"] == doc_id
+        assert initial["status"] == "BORRADOR"
+
+        ws.send_json({"title": "Título en vivo", "canvas_blocks": initial["canvas_blocks"]})
+        updated = ws.receive_json()
+        assert updated["event"] == "sync"
+        assert updated["title"] == "Título en vivo"
+
+    r_sub = client.post(f"/api/v1/documents/{doc_id}/submit-review")
+    assert r_sub.status_code == 200
+    assert r_sub.json()["status"] == "EN_REVISION"
+
+    # Reintentar submit-review cuando ya está en EN_REVISION -> 409
+    assert client.post(f"/api/v1/documents/{doc_id}/submit-review").status_code == 409
+    # Metrics en EN_REVISION -> 409
+    assert client.get(f"/api/v1/documents/{doc_id}/metrics").status_code == 409
+
+    # 2) review-report en EN_REVISION -> 200
+    r_rep = client.post(
+        f"/api/v1/documents/{doc_id}/review-report",
+        json={
+            "report_id": "rep-audit-2026-01",
+            "findings": [
+                {"code": "META_DESC", "severity": "warning", "message": "Meta description recomendada."}
+            ],
+            "audited_at": "2026-12-03T10:15:00Z",
+        },
+    )
+    assert r_rep.status_code == 200
+    rep_body = r_rep.json()
+    assert rep_body["report_id"] == "rep-audit-2026-01"
+    assert len(rep_body["findings"]) == 1
+    assert rep_body["audited_at"] == "2026-12-03T10:15:00Z"
+    assert rep_body["has_warnings"] is True
+
+    # 3) publish sin override_review_warnings habiendo advertencias -> 409
+    assert (
+        client.post(
+            f"/api/v1/documents/{doc_id}/publish",
+            json={"override_review_warnings": False},
+        ).status_code
+        == 409
+    )
+
+    # Actualizar contrato de plantilla con un campo obligatorio nuevo para validar 422 en publish
+    r_tpl_upd = client.put(
+        f"/api/v1/templates/{tpl['id']}",
+        json={
+            "metadata_contract": {
+                "seo_title": {"type": "string", "required": True},
+                "canonical_url": {"type": "string", "required": True},
+                "reading_minutes": {"type": "number", "required": False, "default": 4},
+            }
+        },
+    )
+    assert r_tpl_upd.status_code == 200
+    assert (
+        client.post(
+            f"/api/v1/documents/{doc_id}/publish",
+            json={"override_review_warnings": True},
+        ).status_code
+        == 422
+    )
+
+    # Completar el metadato obligatorio y publicar con override_review_warnings=True -> 200 PUBLICADO
+    r_fix_meta = client.put(
+        f"/api/v1/documents/{doc_id}",
+        json={
+            "metadata_values": {
+                "seo_title": "SEO Ciclo v1",
+                "canonical_url": "https://blog.example.com/documento-ciclo-editorial-v1",
+            }
+        },
+    )
+    assert r_fix_meta.status_code == 200
+
+    r_pub = client.post(
+        f"/api/v1/documents/{doc_id}/publish",
+        json={"override_review_warnings": True},
+    )
+    assert r_pub.status_code == 200
+    pub_doc = r_pub.json()
+    assert pub_doc["status"] == "PUBLICADO"
+    assert pub_doc["published_at"] is not None
+    assert pub_doc["frozen_template"]["version"] == r_tpl_upd.json()["version"]
+    assert "canonical_url" in pub_doc["frozen_template"]["metadata_contract"]
+
+    # 4) metrics en PUBLICADO -> 200 MetricSnapshot completo
+    r_met = client.get(f"/api/v1/documents/{doc_id}/metrics")
+    assert r_met.status_code == 200
+    met = r_met.json()
+    for field in (
+        "views_total",
+        "unique_visitors",
+        "avg_dwell_time_sec",
+        "bounce_rate_bp",
+        "conversion_rate_bp",
+        "ad_impressions",
+        "post_lifecycle_stage",
+    ):
+        assert field in met
+    assert met["post_lifecycle_stage"] in ("LAUNCH", "GROWTH", "EVERGREEN")
+
+    # 5) archive en PUBLICADO -> 200 ARCHIVADO inmutable
+    r_arch = client.post(f"/api/v1/documents/{doc_id}/archive")
+    assert r_arch.status_code == 200
+    assert r_arch.json()["status"] == "ARCHIVADO"
+
+    # En ARCHIVADO: inmutable (PUT, archive, publish, submit-review, review-report -> 409)
+    assert client.put(f"/api/v1/documents/{doc_id}", json={"title": "Intento edición"}).status_code == 409
+    assert client.post(f"/api/v1/documents/{doc_id}/archive").status_code == 409
+    assert client.post(f"/api/v1/documents/{doc_id}/publish", json={"override_review_warnings": True}).status_code == 409
+    assert client.post(f"/api/v1/documents/{doc_id}/submit-review").status_code == 409
+
+    # Metrics sigue disponible en ARCHIVADO con stage ARCHIVED
+    r_met_arch = client.get(f"/api/v1/documents/{doc_id}/metrics")
+    assert r_met_arch.status_code == 200
+    assert r_met_arch.json()["post_lifecycle_stage"] == "ARCHIVED"
+
+    # 6) WebSocket live-preview rechazado cuando está ARCHIVADO
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with client.websocket_connect(f"/api/v1/documents/{doc_id}/live-preview") as ws:
+            ws.receive_json()
+    assert exc_info.value.code == 1008
+
+    # Limpieza
+    assert client.delete(f"/api/v1/documents/{doc_id}").status_code == 204
+    assert client.delete(f"/api/v1/templates/{tpl['id']}").status_code == 204

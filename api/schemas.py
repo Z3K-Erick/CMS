@@ -266,6 +266,80 @@ class DocumentAsyncAccepted(BaseModel):
     accepted_at: str
 
 
+class SubmitReviewRequest(BaseModel):
+    notes: Optional[str] = Field(
+        default=None,
+        max_length=500,
+        description="Notas opcionales del autor al enviar el documento a revisión.",
+    )
+
+
+class ReviewReportIn(BaseModel):
+    report_id: str = Field(..., min_length=1, max_length=120, description="Identificador único del reporte de auditoría.")
+    findings: List[Dict[str, Any]] = Field(
+        default_factory=list,
+        description="Lista de hallazgos (warnings/errores/observaciones) generados por el auditor.",
+    )
+    audited_at: Optional[str] = Field(
+        default=None,
+        description="Marca de tiempo UTC ISO-8601 de ejecución de la auditoría.",
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "report_id": "rep-audit-001",
+                "findings": [
+                    {
+                        "code": "SEO_ALT_MISSING",
+                        "severity": "warning",
+                        "message": "Una imagen del lienzo no tiene texto alternativo.",
+                    }
+                ],
+                "audited_at": "2026-12-03T10:00:00Z",
+            }
+        }
+    )
+
+
+class ReviewReportOut(BaseModel):
+    document_id: str = Field(..., description="UUIDv7 del documento auditado.")
+    report_id: str = Field(..., description="Identificador único del reporte de auditoría.")
+    findings: List[Dict[str, Any]] = Field(default_factory=list)
+    audited_at: str = Field(..., description="Marca de tiempo UTC ISO-8601 de la auditoría.")
+    status: DocumentStatus = Field(..., description="Estado actual del documento.")
+    has_warnings: bool = Field(default=False, description="Indica si existen advertencias en el reporte.")
+
+
+class DocumentPublishRequest(BaseModel):
+    override_review_warnings: bool = Field(
+        default=False,
+        description="Si es true, permite publicar aun cuando existan advertencias en el review-report.",
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "override_review_warnings": False,
+            }
+        }
+    )
+
+
+class MetricSnapshot(BaseModel):
+    document_id: str = Field(..., description="UUIDv7 del documento.")
+    views_total: int = Field(..., ge=0, description="Total de vistas acumuladas.")
+    unique_visitors: int = Field(..., ge=0, description="Total de visitantes únicos.")
+    avg_dwell_time_sec: float = Field(..., ge=0.0, description="Tiempo promedio de permanencia en segundos.")
+    bounce_rate_bp: int = Field(..., ge=0, le=10000, description="Tasa de rebote en basis points (0-10000).")
+    conversion_rate_bp: int = Field(..., ge=0, le=10000, description="Tasa de conversión en basis points (0-10000).")
+    ad_impressions: int = Field(..., ge=0, description="Impresiones publicitarias acumuladas.")
+    post_lifecycle_stage: Literal["LAUNCH", "GROWTH", "EVERGREEN", "ARCHIVED"] = Field(
+        ..., description="Etapa del ciclo de vida editorial del documento."
+    )
+    captured_at: str = Field(..., description="Marca de tiempo UTC ISO-8601 del snapshot.")
+
+
 # ---------------------------------------------------------------------------
 # Esquemas DevBlog existentes (compatibilidad con panel/dashboard.html)
 # ---------------------------------------------------------------------------
