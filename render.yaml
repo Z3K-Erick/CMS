@@ -5,7 +5,7 @@ databases:
     user: cms_user
 
 services:
-  # 1. API FastAPI (Docker multi-stage con alembic upgrade head + Gunicorn/Uvicorn)
+  # API FastAPI (Docker multi-stage con alembic upgrade head + Gunicorn/Uvicorn)
   - type: web
     name: cms-core-api
     runtime: docker
@@ -25,13 +25,3 @@ services:
         value: "https://cms-panel-static.onrender.com"
       - key: AUTO_SEED
         value: "true"
-
-  # 2. Panel estático separado (sin backend acoplado)
-  - type: web
-    name: cms-panel-static
-    runtime: static
-    staticPublishPath: ./panel
-    routes:
-      - type: rewrite
-        source: /
-        destination: /dashboard.html
