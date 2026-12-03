@@ -9,7 +9,11 @@
   const SITE_KEY = 'devblog:siteconfig:v1';
   const AUTH_KEY = 'devblog:admin:session';
   const DEFAULT_AVATAR = 'assets/images/avatar.svg';
-  const API_BASE_URL = window.DEVBLOG_API_URL || 'http://127.0.0.1:8001';
+  const API_BASE_URL = (
+    window.CMS_API_URL ||
+    window.DEVBLOG_API_URL ||
+    'http://127.0.0.1:8001'
+  ).replace(/\/+$/, '');
 
   const DEFAULT_SITE_CONFIG = {
     profile: {

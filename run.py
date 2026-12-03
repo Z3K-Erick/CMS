@@ -1,14 +1,15 @@
 """
-Script de inicio para {EG} DevBlog:
-- Levanta la API REST del Blog en FastAPI + Uvicorn en http://127.0.0.1:8001
-  (Documentación interactiva Swagger UI en http://127.0.0.1:8001/docs)
-- Levanta el servidor web para el Blog (index.html) y el CMS (CMS/dashboard.html) en http://127.0.0.1:8080
+Script de inicio local para {EG} DevBlog / cms-core-api:
+- Levanta la API REST (FastAPI + Uvicorn) leyendo el puerto desde $PORT (fallback 8001).
+  Swagger UI disponible en http://127.0.0.1:<PORT>/docs y salud en /health.
+- Levanta un servidor estático para `panel/` (dashboard.html) en http://127.0.0.1:8080.
 """
 
 from __future__ import annotations
 
 import functools
 import http.server
+import os
 import socketserver
 import sys
 import threading
@@ -18,16 +19,15 @@ from pathlib import Path
 import uvicorn
 
 CMS_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = CMS_DIR.parent
-HAS_PUBLIC_ROOT = (PROJECT_ROOT / "index.html").exists()
-STATIC_DIR = PROJECT_ROOT if HAS_PUBLIC_ROOT else CMS_DIR
+PANEL_DIR = CMS_DIR / "panel"
 
 if str(CMS_DIR) not in sys.path:
     sys.path.insert(0, str(CMS_DIR))
 
 
 def bind_static_server(preferred_port: int = 8080) -> tuple[socketserver.TCPServer, int]:
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(STATIC_DIR))
+    static_dir = PANEL_DIR if PANEL_DIR.exists() else CMS_DIR
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(static_dir))
     for port in range(preferred_port, preferred_port + 20):
         try:
             return socketserver.TCPServer(("127.0.0.1", port), handler), port
@@ -37,21 +37,21 @@ def bind_static_server(preferred_port: int = 8080) -> tuple[socketserver.TCPServ
 
 
 if __name__ == "__main__":
-    httpd, static_port = bind_static_server(8080)
+    api_port = int(os.environ.get("PORT", "8001"))
+    httpd, _ = bind_static_server(8080)
     static_port = httpd.server_address[1]
-    cms_path = "CMS/dashboard.html" if HAS_PUBLIC_ROOT else "dashboard.html"
+
     print("=" * 72, flush=True)
-    print("  {EG} DevBlog — API REST (FastAPI + SQLite) y Panel CMS", flush=True)
+    print("  {EG} DevBlog — cms-core-api (FastAPI) y Panel CMS estático", flush=True)
     print("=" * 72, flush=True)
-    print("  • API REST del Blog:      http://127.0.0.1:8001", flush=True)
-    print("  • Documentación OpenAPI:  http://127.0.0.1:8001/docs", flush=True)
-    if HAS_PUBLIC_ROOT:
-        print(f"  • Sitio Web (Feed):       http://127.0.0.1:{static_port}/index.html", flush=True)
-    print(f"  • CMS (Dashboard Admin):  http://127.0.0.1:{static_port}/{cms_path}", flush=True)
+    print(f"  • API REST (cms-core-api): http://127.0.0.1:{api_port}", flush=True)
+    print(f"  • Health Check:            http://127.0.0.1:{api_port}/health", flush=True)
+    print(f"  • Documentación OpenAPI:   http://127.0.0.1:{api_port}/docs", flush=True)
+    print(f"  • Panel CMS (estático):    http://127.0.0.1:{static_port}/dashboard.html", flush=True)
     print("=" * 72, flush=True)
 
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     time.sleep(0.3)
 
-    uvicorn.run("api_blog:app", host="127.0.0.1", port=8001, reload=False)
+    uvicorn.run("api.main:app", host="0.0.0.0", port=api_port, reload=False)
