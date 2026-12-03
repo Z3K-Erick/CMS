@@ -716,3 +716,56 @@ def test_15_invariantes_templates_y_allow_published_edit():
     last_tpl = all_tpls[0]
     assert client.put(f"/api/v1/templates/{last_tpl['id']}", json={"is_default": False}).status_code == 422
     assert client.delete(f"/api/v1/templates/{last_tpl['id']}").status_code == 409
+
+
+def test_15_style_config_en_documento_y_bloques():
+    tpl = client.get("/api/v1/templates").json()[0]
+    doc_payload = {
+        "template_id": tpl["id"],
+        "title": "Documento con Style Config",
+        "slug": "documento-con-style-config",
+        "content_type": tpl["target_type"],
+        "metadata_values": {"seo_title": "Style Test", "headline": "Style Test"},
+        "style_config": {"font_family": "serif", "font_size_px": 18},
+        "canvas_blocks": [
+            {
+                "id": "blk-styled-1",
+                "type": "paragraph",
+                "data": {"text": "Texto con estilo"},
+                "style_config": {"font_family": "monospace", "font_size_px": 15},
+            }
+        ],
+    }
+    r_create = client.post("/api/v1/documents", json=doc_payload)
+    assert r_create.status_code == 201
+    created = r_create.json()
+    assert created["style_config"] == {"font_family": "serif", "font_size_px": 18}
+    assert created["canvas_blocks"][0]["style_config"] == {"font_family": "monospace", "font_size_px": 15}
+
+    doc_id = created["id"]
+    r_update = client.put(
+        f"/api/v1/documents/{doc_id}",
+        json={
+            "style_config": {"font_family": "sans-serif", "font_size_px": 20},
+            "canvas_blocks": [
+                {
+                    "id": "blk-styled-1",
+                    "type": "paragraph",
+                    "data": {"text": "Texto actualizado"},
+                    "style_config": {"font_family": "serif", "font_size_px": 16},
+                }
+            ],
+        },
+    )
+    assert r_update.status_code == 200
+    updated = r_update.json()
+    assert updated["style_config"] == {"font_family": "sans-serif", "font_size_px": 20}
+    assert updated["canvas_blocks"][0]["style_config"] == {"font_family": "serif", "font_size_px": 16}
+
+    r_get = client.get(f"/api/v1/documents/{doc_id}")
+    assert r_get.status_code == 200
+    fetched = r_get.json()
+    assert fetched["style_config"] == {"font_family": "sans-serif", "font_size_px": 20}
+    assert fetched["canvas_blocks"][0]["style_config"] == {"font_family": "serif", "font_size_px": 16}
+
+    assert client.delete(f"/api/v1/documents/{doc_id}").status_code == 204

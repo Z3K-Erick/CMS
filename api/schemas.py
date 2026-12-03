@@ -80,6 +80,10 @@ class CanvasBlock(BaseModel):
         default_factory=dict,
         description="Carga estructurada del bloque (texto, código, url, nivel, etc.).",
     )
+    style_config: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Configuración visual opcional del bloque (ej. font_family, font_size_px).",
+    )
 
 
 class TemplateCreate(BaseModel):
@@ -228,6 +232,10 @@ class DocumentCreate(BaseModel):
         default=None,
         description="Bloques del lienzo. Si se omiten, se clonan desde la plantilla.",
     )
+    style_config: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Configuración visual opcional del documento (ej. font_family, font_size_px).",
+    )
 
     @field_validator("title")
     @classmethod
@@ -263,6 +271,10 @@ class DocumentUpdate(BaseModel):
     author: Optional[str] = Field(default=None, min_length=2, max_length=120)
     metadata_values: Optional[Dict[str, Any]] = None
     canvas_blocks: Optional[List[CanvasBlock]] = None
+    style_config: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Configuración visual opcional del documento (ej. font_family, font_size_px).",
+    )
 
 
 class DocumentTransitionRequest(BaseModel):
@@ -295,6 +307,7 @@ class DocumentOut(BaseModel):
     status: DocumentStatus
     metadata_values: Dict[str, Any]
     canvas_blocks: List[CanvasBlock]
+    style_config: Optional[Dict[str, Any]] = None
     frozen_template: FrozenTemplateSnapshot
     author: str
     version: int

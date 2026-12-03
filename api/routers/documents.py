@@ -299,6 +299,7 @@ def create_document(
         status=DocumentStatus.BORRADOR.value,
         metadata_values=validated_metadata,
         canvas_blocks=canvas_blocks,
+        style_config=copy.deepcopy(body.style_config) if body.style_config is not None else None,
         frozen_template=frozen_snapshot,
         author=body.author.strip(),
         version=1,
@@ -418,6 +419,8 @@ def update_document(
 
     if body.canvas_blocks is not None:
         doc.canvas_blocks = [b.model_dump() for b in body.canvas_blocks]
+    if body.style_config is not None:
+        doc.style_config = copy.deepcopy(body.style_config)
 
     if doc.status == DocumentStatus.EN_REVISION.value:
         doc.status = DocumentStatus.BORRADOR.value

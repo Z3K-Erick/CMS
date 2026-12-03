@@ -3336,6 +3336,19 @@
             "type": "object",
             "title": "Data",
             "description": "Carga estructurada del bloque (texto, código, url, nivel, etc.)."
+          },
+          "style_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Config",
+            "description": "Configuración visual opcional del bloque (ej. font_family, font_size_px)."
           }
         },
         "type": "object",
@@ -3541,6 +3554,19 @@
             ],
             "title": "Canvas Blocks",
             "description": "Bloques del lienzo. Si se omiten, se clonan desde la plantilla."
+          },
+          "style_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Config",
+            "description": "Configuración visual opcional del documento (ej. font_family, font_size_px)."
           }
         },
         "type": "object",
@@ -3615,6 +3641,18 @@
             },
             "type": "array",
             "title": "Canvas Blocks"
+          },
+          "style_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Config"
           },
           "frozen_template": {
             "$ref": "#/components/schemas/FrozenTemplateSnapshot"
@@ -3790,6 +3828,19 @@
               }
             ],
             "title": "Canvas Blocks"
+          },
+          "style_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Config",
+            "description": "Configuración visual opcional del documento (ej. font_family, font_size_px)."
           }
         },
         "type": "object",

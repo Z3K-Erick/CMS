@@ -22,6 +22,6 @@ services:
           name: cms-core-db
           property: connectionString
       - key: ALLOWED_ORIGINS
-        value: "https://cms-panel-static.onrender.com"
+        value: "https://z3k-erick.github.io,https://cms-panel-static.onrender.com"
       - key: AUTO_SEED
         value: "true"

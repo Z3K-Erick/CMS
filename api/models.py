@@ -49,6 +49,7 @@ class Document(Base):
     status: Mapped[str] = mapped_column(String(24), index=True, nullable=False, default="BORRADOR")
     metadata_values: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     canvas_blocks: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    style_config: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
     frozen_template: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     author: Mapped[str] = mapped_column(String(120), nullable=False, default="Erick")
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
